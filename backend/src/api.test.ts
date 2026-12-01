@@ -4,6 +4,8 @@ import { app as gatewayApp } from './app.js';
 import { app as eventApp } from './eventService/app.js';
 import { app as userApp } from './userService/app.js';
 
+const intentionalCiFailure = true;
+
 describe('API gateway', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -17,7 +19,7 @@ describe('API gateway', () => {
   });
 
   test('forwards bearer credentials and preserves service authentication responses', async () => {
-    const fetchMock = vi.fn(async (_url: URL, init?: RequestInit) => new Response(
+    const fetchMock = vi.fn(async (_url: URL, _init?: RequestInit) => new Response(
       JSON.stringify({ error: 'Sign in to continue' }),
       { status: 401, headers: { 'Content-Type': 'application/json' } }
     ));

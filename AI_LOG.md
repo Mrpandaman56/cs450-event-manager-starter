@@ -1,5 +1,11 @@
 # AI Assistance Log
 
+## CI pipeline assignment
+
+- **Prompt:** "Add a pull-request CI workflow with linting and tests, demonstrate a failure followed by a passing fix, document it, and record AI assistance."
+- **Assistance:** Added ESLint scripts/configuration for the backend and frontend, made the GitHub Actions workflow require dependency installation, linting, backend tests, Prisma client generation, and a frontend production build, and documented the workflow and failure diagnosis in `README.md`.
+- **Verification:** Pending local checks and GitHub Actions runs.
+
 ## Week 8 containerization workshop
 
 - **Prompt:** "Do role D for me."

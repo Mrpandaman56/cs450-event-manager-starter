@@ -35,6 +35,20 @@ This app helps organizers create events, invite attendees, manage RSVPs, and mon
 - Database: PostgreSQL + Prisma
 - Tooling: Docker Compose
 
+## CI/CD Setup
+
+The GitHub Actions workflow at `.github/workflows/ci.yml` runs for pull
+requests targeting `main` or `master`. It installs each application's locked
+dependencies, generates the Prisma client, and runs backend linting and tests.
+The frontend job runs linting and a production build; there are currently no
+frontend test files.
+
+To diagnose a failed run, open the pull request's **Checks** tab and select
+the failed job. The first failing step and its log identify whether dependency
+installation, linting, tests, Prisma generation, or the frontend build failed.
+Fix that step's reported issue, push the change, and confirm the next run
+passes.
+
 ## Getting started
 
 ### Prerequisites

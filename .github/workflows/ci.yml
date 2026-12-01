@@ -2,9 +2,10 @@ name: CI Pipeline
 
 on:
   pull_request:
-    branches: [ main, master ]
-  push:
-    branches: [ main, master ]
+    branches: [main, master]
+
+permissions:
+  contents: read
 
 jobs:
   backend-ci:
@@ -19,18 +20,20 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
 
       - name: Install Backend Dependencies
-        run: npm --prefix backend install
+        run: npm ci --prefix backend
 
       - name: Generate Prisma Client
-        run: npm --prefix backend run prisma:generate --if-present
+        run: npm --prefix backend run prisma:generate
 
       - name: Run Backend Lint
-        run: npm --prefix backend run lint --if-present
+        run: npm --prefix backend run lint
 
       - name: Run Backend Tests
-        run: npm --prefix backend test --if-present
+        run: npm --prefix backend test
 
   frontend-ci:
     name: Frontend Lint & Build
@@ -44,12 +47,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install Frontend Dependencies
-        run: npm --prefix frontend install
+        run: npm ci --prefix frontend
 
       - name: Run Frontend Lint
-        run: npm --prefix frontend run lint --if-present
+        run: npm --prefix frontend run lint
 
       - name: Build Frontend
-        run: npm --prefix frontend run build --if-present
+        run: npm --prefix frontend run build
