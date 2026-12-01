@@ -4,7 +4,7 @@
 
 - **Prompt:** "Add a pull-request CI workflow with linting and tests, demonstrate a failure followed by a passing fix, document it, and record AI assistance."
 - **Assistance:** Added ESLint scripts/configuration for the backend and frontend, made the GitHub Actions workflow run on pull requests and assignment-branch pushes and require dependency installation, linting, backend tests, Prisma client generation, and a frontend production build, and documented the workflow and failure diagnosis in `README.md`.
-- **Verification:** Clean installs, Prisma generation, backend lint and 35 backend tests, frontend lint, and frontend production build passed locally. GitHub Actions [run 19](https://github.com/Mrpandaman56/cs450-event-manager-starter/actions/runs/46691161258) failed at backend lint on an intentionally unused variable; the variable was removed, and the passing run is pending.
+- **Verification:** Clean installs, Prisma generation, backend lint and 35 backend tests, frontend lint, and frontend production build passed locally. GitHub Actions [run 19](https://github.com/Mrpandaman56/cs450-event-manager-starter/actions/runs/46691161258) failed at backend lint on an intentionally unused variable; after removing it, [run 20](https://github.com/Mrpandaman56/cs450-event-manager-starter/actions/runs/46691393404) passed both jobs.
 
 ## Week 8 containerization workshop
 
