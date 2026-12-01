@@ -3,6 +3,8 @@ name: CI Pipeline
 on:
   pull_request:
     branches: [main, master]
+  push:
+    branches: ["assignment-2/**"]
 
 permissions:
   contents: read

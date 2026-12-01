@@ -38,10 +38,10 @@ This app helps organizers create events, invite attendees, manage RSVPs, and mon
 ## CI/CD Setup
 
 The GitHub Actions workflow at `.github/workflows/ci.yml` runs for pull
-requests targeting `main` or `master`. It installs each application's locked
-dependencies, generates the Prisma client, and runs backend linting and tests.
-The frontend job runs linting and a production build; there are currently no
-frontend test files.
+requests targeting `main` or `master`, and for pushes to `assignment-2/*`
+branches. It installs each application's locked dependencies, generates the
+Prisma client, and runs backend linting and tests. The frontend job runs
+linting and a production build; there are currently no frontend test files.
 
 To diagnose a failed run, open the pull request's **Checks** tab and select
 the failed job. The first failing step and its log identify whether dependency
