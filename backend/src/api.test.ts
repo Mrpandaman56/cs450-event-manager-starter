@@ -4,8 +4,6 @@ import { app as gatewayApp } from './app.js';
 import { app as eventApp } from './eventService/app.js';
 import { app as userApp } from './userService/app.js';
 
-const intentionalCiFailure = true;
-
 describe('API gateway', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
