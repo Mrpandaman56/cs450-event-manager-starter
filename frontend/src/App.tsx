@@ -13,8 +13,21 @@ type EventItem = {
   priceCents: number;
   description: string | null;
   inviteOnly: boolean;
-  viewerRegistered: boolean;
+  viewerRsvpStatus: 'attending' | 'not_attending' | null;
   creator: { id: string; name: string };
+};
+type EventGuest = {
+  id: string;
+  name: string;
+  email: string;
+  status: 'invited' | 'attending' | 'declined';
+};
+type Attendance = {
+  capacity: number;
+  remainingSpots: number;
+  attendingCount: number;
+  statusCounts: { invited: number; attending: number; declined: number };
+  guests: EventGuest[];
 };
 type Invitation = {
   id: string;
@@ -24,6 +37,13 @@ type Invitation = {
 };
 type Page = 'discover' | 'my-events' | 'invitations' | 'create';
 type ApiError = { error?: string; details?: Record<string, string[] | undefined> };
+let accessToken: string | null = null;
+
+function setAccessToken(token: string | null) {
+  accessToken = token;
+  if (token) sessionStorage.setItem('accessToken', token);
+  else sessionStorage.removeItem('accessToken');
+}
 
 async function readResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -42,12 +62,14 @@ async function readResponse<T>(response: Response): Promise<T> {
 }
 
 async function api<T>(path: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  if (init?.body) headers.set('Content-Type', 'application/json');
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+
   return readResponse<T>(await fetch(path, {
     ...init,
-    credentials: 'same-origin',
-    headers: {
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {})
-    }
+    credentials: 'omit',
+    headers
   }));
 }
 
@@ -86,18 +108,26 @@ function EventCard({
   event,
   currentUser,
   page,
-  onRegister,
+  onRsvp,
   onEdit,
   onInvite,
-  busy
+  busy,
+  attendance,
+  attendanceLoading,
+  attendanceExpanded,
+  onToggleAttendance
 }: {
   event: EventItem;
   currentUser: User;
   page: Page;
-  onRegister: (event: EventItem) => void;
+  onRsvp: (event: EventItem, status: 'attending' | 'not_attending') => void;
   onEdit: (event: EventItem) => void;
   onInvite: (event: EventItem) => void;
   busy: boolean;
+  attendance?: Attendance;
+  attendanceLoading: boolean;
+  attendanceExpanded: boolean;
+  onToggleAttendance: (event: EventItem) => void;
 }) {
   const isOwner = event.creator.id === currentUser.id;
   const full = event.remainingSpots === 0 || event.capacity === 0;
@@ -135,23 +165,66 @@ function EventCard({
       </div>
       <div className="event-actions">
         {page === 'discover' && (
-          <button
-            className={event.viewerRegistered ? 'button button-quiet' : 'button button-light'}
-            type="button"
-            disabled={busy || (full && !event.viewerRegistered)}
-            onClick={() => onRegister(event)}
-            style={full && !event.viewerRegistered && !busy ? { cursor: 'not-allowed' } : undefined}
-          >
-            {busy ? 'PLEASE WAIT' : event.viewerRegistered ? 'CANCEL' : full ? 'FULL' : 'RESERVE SPOT'}
-          </button>
+          <>
+            <button
+              className={event.viewerRsvpStatus === 'attending' ? 'button button-quiet' : 'button button-light'}
+              type="button"
+              aria-pressed={event.viewerRsvpStatus === 'attending'}
+              disabled={busy || event.viewerRsvpStatus === 'attending'}
+              onClick={() => onRsvp(event, 'attending')}
+            >
+              {busy ? 'PLEASE WAIT' : event.viewerRsvpStatus === 'attending' ? 'ATTENDING' : full ? 'ATTEND · FULL' : 'ATTEND'}
+            </button>
+            <button
+              className={event.viewerRsvpStatus === 'not_attending' ? 'button button-quiet' : 'button button-light'}
+              type="button"
+              aria-pressed={event.viewerRsvpStatus === 'not_attending'}
+              disabled={busy || event.viewerRsvpStatus === 'not_attending'}
+              onClick={() => onRsvp(event, 'not_attending')}
+            >
+              {busy ? 'PLEASE WAIT' : 'NOT ATTENDING'}
+            </button>
+          </>
         )}
         {page === 'my-events' && isOwner && (
           <>
+            <button
+              className="button button-quiet"
+              type="button"
+              aria-expanded={attendanceExpanded}
+              onClick={() => onToggleAttendance(event)}
+            >
+              {attendanceLoading ? 'LOADING…' : attendanceExpanded ? 'HIDE GUESTS' : 'GUEST LIST'}
+            </button>
             <button className="button button-quiet" type="button" onClick={() => onEdit(event)}>EDIT EVENT</button>
             <button className="button button-light" type="button" onClick={() => onInvite(event)}>INVITE PEOPLE</button>
           </>
         )}
       </div>
+      {page === 'my-events' && isOwner && attendanceExpanded && (
+        <section className="attendance-panel" aria-label={`${event.title} attendance`}>
+          <div className="attendance-summary">
+            <span>{attendance?.statusCounts.invited ?? 0} INVITED</span>
+            <span>{attendance?.statusCounts.attending ?? event.registeredCount} ATTENDING</span>
+            <span>{attendance?.statusCounts.declined ?? 0} DECLINED</span>
+            <span>{attendance?.remainingSpots ?? event.remainingSpots} SPOTS LEFT</span>
+          </div>
+          {attendanceLoading ? (
+            <p className="attendance-empty">Loading guest list…</p>
+          ) : attendance?.guests.length ? (
+            <ul className="attendance-guests">
+              {attendance.guests.map((guest) => (
+                <li key={guest.id}>
+                  <span><strong>{guest.name}</strong><small>{guest.email}</small></span>
+                  <span className={`guest-status guest-status-${guest.status}`}>{guest.status}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="attendance-empty">No guests or RSVPs yet.</p>
+          )}
+        </section>
+      )}
     </article>
   );
 }
@@ -163,6 +236,9 @@ export default function App() {
   const [page, setPage] = useState<Page>('discover');
   const [eventScope, setEventScope] = useState<'hosted' | 'attending'>('hosted');
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [attendanceByEvent, setAttendanceByEvent] = useState<Record<string, Attendance>>({});
+  const [attendanceLoadingEvent, setAttendanceLoadingEvent] = useState('');
+  const [expandedAttendanceEvent, setExpandedAttendanceEvent] = useState('');
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -175,9 +251,19 @@ export default function App() {
   const [searchInput, setSearchInput] = useState('');
 
   useEffect(() => {
+    const storedToken = sessionStorage.getItem('accessToken');
+    accessToken = storedToken;
+    if (!storedToken) {
+      setAuthChecked(true);
+      return;
+    }
+
     void api<{ user: User }>('/api/auth/me')
       .then(({ user: currentUser }) => setUser(currentUser))
-      .catch(() => setUser(null))
+      .catch(() => {
+        setAccessToken(null);
+        setUser(null);
+      })
       .finally(() => setAuthChecked(true));
   }, []);
 
@@ -228,7 +314,8 @@ export default function App() {
       const payload = authMode === 'register'
         ? { name: String(values.get('name') || '').trim(), email: String(values.get('email') || '').trim(), password: String(values.get('password') || '') }
         : { email: String(values.get('email') || '').trim(), password: String(values.get('password') || '') };
-      const result = await api<{ user: User }>(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+      const result = await api<{ user: User; token: string; expiresAt: string }>(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+      setAccessToken(result.token);
       setUser(result.user);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not authenticate.');
@@ -239,15 +326,11 @@ export default function App() {
 
   async function handleSignOut() {
     setError('');
-    try {
-      await api<void>('/api/auth/logout', { method: 'POST' });
-      setUser(null);
-      setPage('discover');
-      setEvents([]);
-      setInvitations([]);
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not sign out.');
-    }
+    setAccessToken(null);
+    setUser(null);
+    setPage('discover');
+    setEvents([]);
+    setInvitations([]);
   }
 
   async function handleEventSubmit(event: FormEvent<HTMLFormElement>) {
@@ -271,6 +354,11 @@ export default function App() {
       if (!editing && payload.inviteEmails.length) {
         setNotice('Event created and invitations sent.');
       }
+      setAttendanceByEvent((current) => {
+        const updated = { ...current };
+        delete updated[result.id];
+        return updated;
+      });
       setEvents((current) => [result, ...current.filter((item) => item.id !== result.id)]);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not save the event.');
@@ -279,23 +367,47 @@ export default function App() {
     }
   }
 
-  async function handleRegistration(event: EventItem) {
+  async function handleRsvp(event: EventItem, status: 'attending' | 'not_attending') {
     setBusyEvent(event.id);
     setError('');
     setNotice('');
     try {
-      if (event.viewerRegistered) {
-        await api<void>(`/api/events/${event.id}/registrations`, { method: 'DELETE' });
-        setNotice(`Registration cancelled for ${event.title}.`);
-      } else {
-        await api(`/api/events/${event.id}/registrations`, { method: 'POST', body: '{}' });
-        setNotice(`Your spot for ${event.title} is reserved.`);
-      }
+      await api(`/api/events/${event.id}/registrations`, {
+        method: 'POST',
+        body: JSON.stringify({ status })
+      });
+      setNotice(status === 'attending'
+        ? `Your spot for ${event.title} is reserved.`
+        : `You’re marked as not attending ${event.title}.`);
+      setAttendanceByEvent((current) => {
+        const updated = { ...current };
+        delete updated[event.id];
+        return updated;
+      });
       await loadEvents();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not update your registration.');
     } finally {
       setBusyEvent('');
+    }
+  }
+
+  async function toggleAttendance(event: EventItem) {
+    if (expandedAttendanceEvent === event.id) {
+      setExpandedAttendanceEvent('');
+      return;
+    }
+    setExpandedAttendanceEvent(event.id);
+    setAttendanceLoadingEvent(event.id);
+    setError('');
+    try {
+      const attendance = await api<Attendance>(`/api/events/${event.id}/attendance`);
+      setAttendanceByEvent((current) => ({ ...current, [event.id]: attendance }));
+    } catch (requestError) {
+      setExpandedAttendanceEvent('');
+      setError(requestError instanceof Error ? requestError.message : 'Could not load the guest list.');
+    } finally {
+      setAttendanceLoadingEvent('');
     }
   }
 
@@ -312,6 +424,12 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ emails })
       });
+      setAttendanceByEvent((current) => {
+        const updated = { ...current };
+        delete updated[inviting.id];
+        return updated;
+      });
+      setExpandedAttendanceEvent((current) => current === inviting.id ? '' : current);
       setNotice(`${result.sent} invitation${result.sent === 1 ? '' : 's'} sent.`);
       setInviting(null);
     } catch (requestError) {
@@ -370,7 +488,7 @@ export default function App() {
               {authMode === 'login' ? 'Create an account' : 'Sign in'}
             </button>
           </p>
-          <p className="auth-privacy">Your password is encrypted before it is stored. Your account keeps your events and registrations together.</p>
+          <p className="auth-privacy">Your password is securely hashed before it is stored. Your account keeps your events and registrations together.</p>
         </section>
         <span className="auth-orbit orbit-a" /><span className="auth-orbit orbit-b" />
       </main>
@@ -501,7 +619,20 @@ export default function App() {
             ) : (
               <div className="event-list">
                 {events.map((event) => (
-                  <EventCard key={event.id} event={event} currentUser={user} page={page} onRegister={(item) => void handleRegistration(item)} onEdit={(item) => { setEditing(item); setPage('create'); }} onInvite={setInviting} busy={busyEvent === event.id} />
+                  <EventCard
+                    key={event.id}
+                    event={event}
+                    currentUser={user}
+                    page={page}
+                    onRsvp={(item, status) => void handleRsvp(item, status)}
+                    onEdit={(item) => { setEditing(item); setPage('create'); }}
+                    onInvite={setInviting}
+                    busy={busyEvent === event.id}
+                    attendance={attendanceByEvent[event.id]}
+                    attendanceLoading={attendanceLoadingEvent === event.id}
+                    attendanceExpanded={expandedAttendanceEvent === event.id}
+                    onToggleAttendance={(item) => void toggleAttendance(item)}
+                  />
                 ))}
               </div>
             )
