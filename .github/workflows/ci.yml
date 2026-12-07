@@ -21,16 +21,16 @@ jobs:
           node-version: 20
 
       - name: Install Backend Dependencies
-        run: npm --prefix backend install
+        run: npm --prefix Amplify/Backend/backend install
 
       - name: Generate Prisma Client
-        run: npm --prefix backend run prisma:generate --if-present
+        run: npm --prefix Amplify/Backend/backend run prisma:generate --if-present
 
       - name: Run Backend Lint
-        run: npm --prefix backend run lint --if-present
+        run: npm --prefix Amplify/Backend/backend run lint --if-present
 
       - name: Run Backend Tests
-        run: npm --prefix backend test --if-present
+        run: npm --prefix Amplify/Backend/backend test --if-present
 
   frontend-ci:
     name: Frontend Lint & Build
@@ -46,10 +46,10 @@ jobs:
           node-version: 20
 
       - name: Install Frontend Dependencies
-        run: npm --prefix frontend install
+        run: npm --prefix Amplify/Backend/Frontend/frontend install
 
       - name: Run Frontend Lint
-        run: npm --prefix frontend run lint --if-present
+        run: npm --prefix Amplify/Backend/Frontend/frontend run lint --if-present
 
       - name: Build Frontend
-        run: npm --prefix frontend run build --if-present
+        run: npm --prefix Amplify/Backend/Frontend/frontend run build --if-present
