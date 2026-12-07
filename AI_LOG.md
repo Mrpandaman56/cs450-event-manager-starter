@@ -42,3 +42,9 @@ services were locking Prisma files. Added the cancelledAt field to the correct E
 - Assistance: Identified a missing JWT_SECRET in the environment files and helped configure the authentication services. Also helped resolve port conflicts when starting the backend services.
 
 - Verification: Successfully signed in using the Demo Host account. Tested event cancellation and confirmed the event disappeared from Discover, remained in Hosted as CANCELLED, and preserved RSVP history while showing zero active attendance.
+
+## Individual Assignment 2: GitHub Actions CI/CD Pipeline
+
+- **Prompt:** "Create a GitHub Actions CI pipeline in `.github/workflows/ci.yml` running linting and tests on PRs, plus documentation and AI log entries."
+- **Assistance:** Generated the parallel multi-job GitHub Actions workflow (`ci.yml`), authored the "CI/CD Setup" README troubleshooting guide, and formatted assignment submission artifacts.
+- **Verification:** Pushed branch `assignment-2/mrpandaman56`, opened PR to main, verified intentional failure handling on broken commit, and confirmed green passing status following fix.

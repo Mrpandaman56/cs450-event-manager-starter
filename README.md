@@ -310,7 +310,18 @@ docker compose down
 - a deployable app setup
 - a polished final demo and product walkthrough
 
-- **Invite-Only Events:** Hides events from non-invitees and restricts RSVP responses to invitees and event creators.
+## Architecture and schema decisions
+
+The website is split into a React/TypeScript client, an Express API gateway, and two backend services. Vite serves the frontend and proxies its `/api` calls to the gateway. The gateway forwards `/api/auth` requests to the user service and `/api/events` and `/api/invitations` requests to the event service, forwarding session cookies and returning service responses. Both services use PostgreSQL through Prisma.
+
+The user service handles accounts and sessions. It stores a unique email and a salted password hash. Login sessions use an HTTP-only cookie; the database stores a hash of the session token and its expiration time. The event service requires an authenticated user for event, registration, and invitation routes.
+
+The Prisma schema separates `User`, `Event`, `Registration`, and `Invitation` because hosting, attending, and being invited are distinct relationships. A unique `[eventId, userId]` constraint prevents duplicate registrations, and a unique `[eventId, recipientId]` constraint prevents duplicate invitations to the same event. The schema also contains a separate guest-name `RSVP` model; the current account-based reservation routes use `Registration`.
+
+Each event stores its total `capacity` and its `remainingSpots`. Transactions update availability when users register or cancel, while a unique user/event registration prevents duplicate reservations. Request validation uses Zod: event dates must be valid `YYYY-MM-DD` dates, capacity must be a positive integer, and prices entered in dollars are converted to a integer. PostgreSQL runs through Docker Compose, and Prisma applies the schema with `db:push`.
+
+
+- **Invite-Only Events:** Restricts spot reservations to event creators and users with accepted invitations.
 - **Capacity Rules & Warning Banners:** Supports zero-capacity events (`capacity = 0`), serializable reservation locking, and dynamic `≥ 90% CAPACITY (ALMOST FULL)` warning badges.
 - **Demo Database Seeding:** Creates two usable demo accounts, six upcoming events, an event with one open spot, a full event, and a pending invitation. Re-running the seed refreshes only the `[Demo]` events and their invitations/registrations.
 
@@ -322,26 +333,7 @@ Start the database and apply the schema, then run the seed from the project root
 docker compose up -d db
 npm --prefix backend run prisma:generate
 npm --prefix backend run db:push
-npm --prefix backend run db:seed
-```
 
-The seed is repeatable: it updates the demo accounts and replaces events whose
-titles start with `[Demo] `. It leaves other users and events untouched.
-
-Sign in at http://localhost:5174 with either demo account:
-
-| Role | Email | Password |
-|---|---|---|
-| Host | `demohost@example.com` | `DemoHost123!` |
-| Guest | `demoguest@example.com` | `DemoGuest123!` |
-
-The guest starts with a pending invitation to **[Demo] Invite-only Product
-Workshop**. Sign in as the guest to accept or decline it, then sign back in as
-the host to inspect the event's guest list. These fixed credentials are for
-local demos only; do not use them in a deployed environment.
-
-For capacity demos, **[Demo] Community Tech Meetup** has capacity 2 with the
-host already attending, leaving exactly one spot for the guest to take.
-**[Demo] Fully Booked Design Thinking Workshop** has capacity 2 and both demo
-accounts already attending. The remaining events have multiple open spots;
-the invite-only workshop is also open to its invited guest.
+# Run the 50-event seed script:
+cd backend
+npx tsx prisma/seed.ts
