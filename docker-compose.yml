@@ -102,7 +102,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${EVENT_MANAGER_DB_NAME:-event_manager_app}?schema=public
       EVENT_SERVICE_URL: http://event:4002
       USER_SERVICE_URL: http://user:4003
-      FRONTEND_ORIGIN: http://localhost:5174
+      FRONTEND_ORIGIN: https://cs450-event-manager-starter-b40p0w.amplify.app
     ports:
       - "4001:4001"
     depends_on:
