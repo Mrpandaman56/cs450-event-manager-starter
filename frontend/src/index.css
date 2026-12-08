@@ -58,6 +58,69 @@ button:disabled { cursor: wait; opacity: .56; }
 .search-box input { width: 100%; padding: 8px 0; border: 0; outline: 0; background: transparent; font-size: 8px; font-weight: 700; letter-spacing: 1px; }
 .search-box input::placeholder { color: #777773; }
 .search-box button { border: 0; background: none; cursor: pointer; font-size: 18px; }
+
+/* Date Range Filter */
+.list-heading:has(.date-range-filter) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+  align-items: center;
+  gap: 20px;
+}
+
+.date-range-filter {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.date-range-filter label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #777773;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.date-range-filter input[type="date"] {
+  padding: 10px;
+  border: 1px solid #d5d5d0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  min-height: 38px;
+}
+
+.date-range-filter button {
+  min-height: 38px;
+}
+
+.list-heading:has(.date-range-filter) .form-error {
+  grid-column: 1 / -1;
+  color: #b42318;
+  font-size: 13px;
+  margin: 0;
+}
+
+@media (max-width: 650px) {
+  .list-heading:has(.date-range-filter) {
+    grid-template-columns: 1fr;
+  }
+
+  .date-range-filter {
+    grid-column: 1;
+  }
+
+  .list-heading:has(.date-range-filter) .form-error {
+    grid-column: 1;
+  }
+}
+
 .segmented { display: flex; border: 1px solid var(--line); }
 .segmented button { padding: 8px 11px; border: 0; background: transparent; color: #797974; cursor: pointer; font-size: 8px; font-weight: 700; letter-spacing: .8px; }
 .segmented button.selected { background: var(--ink); color: white; }

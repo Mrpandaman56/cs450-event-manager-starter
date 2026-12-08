@@ -190,6 +190,42 @@ app.get('/events', async (request, response) => {
       : scope === 'registered'
         ? { registrations: { some: { userId: request.userId, status: 'attending' } } }
         : { date: { gte: today() } };
+
+const startDate = request.query.startDate;
+const endDate = request.query.endDate;
+
+if (scope !== 'mine' && scope !== 'registered') {
+  const parseDate = (value: unknown): Date | null => {
+    if (typeof value !== 'string') return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return Number.isNaN(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== value
+      ? null
+      : parsed;
+  };
+
+  const start = startDate === undefined ? null : parseDate(startDate);
+  const end = endDate === undefined ? null : parseDate(endDate);
+
+  if ((startDate !== undefined && !start) || (endDate !== undefined && !end)) {
+    throw new ApiError(400, 'Invalid date format. Use YYYY-MM-DD');
+  }
+
+  if (start && end && start > end) {
+    throw new ApiError(400, 'Start date cannot be after end date');
+  }
+
+  const currentDate = today();
+  const earliestDate = start && start > currentDate ? start : currentDate;
+
+  where.date = {
+    gte: earliestDate,
+    ...(end ? { lt: new Date(end.getTime() + 24 * 60 * 60 * 1000) } : {})
+  };
+}
+
     const conditions: Prisma.EventWhereInput[] = [];
 
     if (scope !== 'mine') {
