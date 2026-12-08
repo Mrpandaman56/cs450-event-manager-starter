@@ -269,7 +269,7 @@ issuer, and audience using the shared `JWT_SECRET`.
 | `POST` / `DELETE /api/events/:eventId/registrations` | Valid JWT; RSVP is for the authenticated account |
 | `GET /api/events/:eventId/attendance` | Valid JWT; event creator only |
 | `POST /api/events/:eventId/invitations` | Valid JWT; event creator only; recipients must be existing accounts |
-| `GET /api/invitations`, `POST /api/invitations/:invitationId/accept`, `POST /api/invitations/:invitationId/decline` | Valid JWT; invitation list/actions are scoped to the authenticated recipient |
+| `GET /api/invitations`, `POST /invitations/:invitationId/accept`, `POST /invitations/:invitationId/decline` | Valid JWT; invitation list/actions are scoped to the authenticated recipient |
 
 Missing, malformed, invalid, or expired bearer tokens receive `401`.
 Authenticated callers without resource permission receive `403` (or `404` for
@@ -345,3 +345,12 @@ host already attending, leaving exactly one spot for the guest to take.
 **[Demo] Fully Booked Design Thinking Workshop** has capacity 2 and both demo
 accounts already attending. The remaining events have multiple open spots;
 the invite-only workshop is also open to its invited guest.
+
+## JWT verification, release hygiene, and health check notes
+
+- **Bearer header & claims:** Protected requests send `Authorization: Bearer <token>` with `HS256` claims (`sub`, `iss`, `aud`, `iat`, `exp`) and a 1-hour expiry; missing, invalid, or expired tokens return `401`.
+- **Ownership & scoping:** `request.userId` comes from the verified token `sub` claim, with creator checks (`403`) on event edits, attendance, and invitations, plus recipient scoping on invitations.
+- **Secret & runtime hygiene:** Keep `JWT_SECRET` (at least 32 characters) and `.env` files out of Git, and confirm `/health` endpoints and containers report healthy status before demo or review.
+
+- curl -i http://13.184.194.188:4001/api/health
+- curl -s http://localhost:4002/health && echo "" && curl -s http://localhost:4003/health

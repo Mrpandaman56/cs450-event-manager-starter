@@ -25,3 +25,19 @@
 - Assistance: Repaired broken string literals, missing closing JSX tags, and TypeScript errors around line 493 in App.tsx. Added explicit cursor: 'not-allowed' styling to full event buttons on hover to prevent the browser's blue loading cursor.
 
 - Verification: Resolved all 13 issues in the VS Code Problems panel, verified error-free Vite compilation, and visually confirmed cursor behavior at http://localhost:5174.
+
+
+# AI Development Log
+
+## AWS EC2 Deployment & Troubleshooting
+- Diagnosed and resolved `503` / startup issues on the AWS EC2 Docker Compose stack (`gateway`, `user`, `event`, `web`, `db`).
+- Synced the PostgreSQL schema via Prisma (`prisma db push`) and ensured a 32+ character `JWT_SECRET` was configured in the runtime environment rather than hardcoded or committed in `.env`.
+- Verified container health (`docker compose ps`, `docker compose logs`) and `/health` endpoints across services and the gateway.
+
+## JWT Authentication & Authorization (F26A-54 & F26A-55)
+- Reviewed JWT issuance (`createAuthToken` in `middleware/auth.ts`, called on `/auth/register` and `/auth/login` in `userService/app.ts`) using `HS256` with `sub`, `iss`, `aud`, `iat`, and `exp` (1-hour lifetime), alongside `scrypt` password hashing (`timingSafeEqual`), `400`/`401`/`409` status handling, and removal of legacy session cookies.
+- Reviewed Bearer token transport (`Authorization: Bearer <token>`) and verification (`verifyAuthToken` / `requireAuth`) enforcing `401` on missing, malformed, tampered, or expired tokens and deriving `request.userId` from the verified token rather than request input.
+- Reviewed event creator ownership checks and user/recipient scoping across `/events` and `/invitations`, plus unit/integration test coverage.
+
+## Regression, Health & Documentation (F26A-70, F26A-72, F26A-71)
+- Walked through regression test execution, release/environment health verification, and `README.md` updates documenting architecture, JWT transport, and route protection rules.
