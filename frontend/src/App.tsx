@@ -61,13 +61,14 @@ async function readResponse<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+const API_BASE_URL = ((import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL || 'http://13.184.194.188:4001').replace(/\/$/, '');
 
 async function api<T>(path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   if (init?.body) headers.set('Content-Type', 'application/json');
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
 
-  return readResponse<T>(await fetch(path, {
+  return readResponse<T>(await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     credentials: 'omit',
     headers
