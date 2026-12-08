@@ -61,7 +61,6 @@ async function readResponse<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 async function api<T>(path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
