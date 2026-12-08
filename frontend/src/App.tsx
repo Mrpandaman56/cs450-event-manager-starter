@@ -252,6 +252,12 @@ export default function App() {
   const [inviting, setInviting] = useState<EventItem | null>(null);
   const [searchInput, setSearchInput] = useState('');
 
+  const [startDate, setStartDate] = useState('');
+const [endDate, setEndDate] = useState('');
+const [appliedStartDate, setAppliedStartDate] = useState('');
+const [appliedEndDate, setAppliedEndDate] = useState('');
+const [dateFilterError, setDateFilterError] = useState('');
+
   useEffect(() => {
     const storedToken = sessionStorage.getItem('accessToken');
     accessToken = storedToken;
@@ -278,6 +284,15 @@ export default function App() {
       : 'active';
     const parameters = new URLSearchParams({ scope });
     if (query && page === 'discover') parameters.set('q', query);
+    if (page === 'discover') {
+  if (appliedStartDate) {
+    parameters.set('startDate', appliedStartDate);
+  }
+
+  if (appliedEndDate) {
+    parameters.set('endDate', appliedEndDate);
+  }
+}
     try {
       setEvents(await api<EventItem[]>(`/api/events?${parameters}`));
     } catch (requestError) {
@@ -285,7 +300,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [eventScope, page, query, user]);
+  }, [eventScope, page, query, user, appliedStartDate, appliedEndDate]);
 
   const loadInvitations = useCallback(async () => {
     if (!user || page !== 'invitations') return;
@@ -557,6 +572,65 @@ export default function App() {
                 <input aria-label="Search events" placeholder="SEARCH EVENTS" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} />
                 {query && <button type="button" aria-label="Clear search" onClick={() => { setSearchInput(''); setQuery(''); }}>×</button>}
               </form>
+
+<form
+  className="date-range-filter"
+  onSubmit={(event) => {
+    event.preventDefault();
+
+    if (startDate && endDate && startDate > endDate) {
+      setDateFilterError('Start date cannot be after end date.');
+      return;
+    }
+
+    setDateFilterError('');
+    setAppliedStartDate(startDate);
+    setAppliedEndDate(endDate);
+  }}
+>
+  <label>
+    START DATE
+    <input
+      type="date"
+      value={startDate}
+      onChange={(event) => setStartDate(event.target.value)}
+    />
+  </label>
+
+  <label>
+    END DATE
+    <input
+      type="date"
+      value={endDate}
+      onChange={(event) => setEndDate(event.target.value)}
+    />
+  </label>
+
+  <button type="submit" className="button button-primary">
+    APPLY FILTER
+  </button>
+
+  <button
+    type="button"
+    className="button button-quiet"
+    onClick={() => {
+      setStartDate('');
+      setEndDate('');
+      setAppliedStartDate('');
+      setAppliedEndDate('');
+      setDateFilterError('');
+    }}
+  >
+    CLEAR FILTER
+  </button>
+</form>
+
+{dateFilterError && (
+  <p role="alert" className="form-error">
+    {dateFilterError}
+  </p>
+)}
+
             </div>
           )}
           {page === 'my-events' && (
@@ -612,8 +686,20 @@ export default function App() {
             ) : events.length === 0 ? (
               <div className="empty-state">
                 <span className="empty-symbol">◎</span>
-                <h3>{page === 'my-events' ? 'Nothing on your list yet.' : 'A quiet moment.'}</h3>
-                <p>{page === 'my-events' ? 'Create an event, or explore what others are hosting.' : 'Try another search, or check back soon for new gatherings.'}</p>
+                <h3>
+  {page === 'my-events'
+    ? 'Nothing on your list yet.'
+    : appliedStartDate || appliedEndDate
+      ? 'No matching events.'
+      : 'A quiet moment.'}
+</h3>
+                <p>
+  {page === 'my-events'
+    ? 'Create an event, or explore what others are hosting.'
+    : appliedStartDate || appliedEndDate
+      ? 'No future events match your selected date range. Try different dates or clear the filter.'
+      : 'Try another search, or check back soon for new gatherings.'}
+</p>
                 <button className="button button-light" type="button" onClick={() => setPage(page === 'my-events' ? 'create' : 'discover')}>
                   {page === 'my-events' ? 'CREATE YOUR FIRST EVENT' : 'CLEAR YOUR SEARCH'}
                 </button>
