@@ -9,6 +9,7 @@ type EventItem = {
   guidanceUrl: string | null;
   capacity: number;
   remainingSpots: number;
+  cancelledAt: string | null;
   registeredCount: number;
   priceCents: number;
   description: string | null;
@@ -112,6 +113,7 @@ function EventCard({
   page,
   onRsvp,
   onEdit,
+  onCancel,
   onInvite,
   busy,
   attendance,
@@ -124,6 +126,7 @@ function EventCard({
   page: Page;
   onRsvp: (event: EventItem, status: 'attending' | 'not_attending') => void;
   onEdit: (event: EventItem) => void;
+  onCancel: (event: EventItem) => void;
   onInvite: (event: EventItem) => void;
   busy: boolean;
   attendance?: Attendance;
@@ -149,7 +152,11 @@ function EventCard({
           {event.inviteOnly && <span className="availability">INVITE ONLY</span>}
           {isAlmostFull && <span className="availability availability-warning">≥ 90% CAPACITY (ALMOST FULL)</span>}
           <span className={`availability ${full ? 'availability-full' : ''}`}>
-            {full ? 'SOLD OUT' : `${event.remainingSpots} SPOTS LEFT`}
+            {event.cancelledAt
+  ? 'CANCELLED'
+  : full
+    ? 'SOLD OUT'
+    : `${event.remainingSpots} SPOTS LEFT`}
           </span>
         </div>
         <h3>{event.title}</h3>
@@ -198,8 +205,26 @@ function EventCard({
             >
               {attendanceLoading ? 'LOADING…' : attendanceExpanded ? 'HIDE GUESTS' : 'GUEST LIST'}
             </button>
-            <button className="button button-quiet" type="button" onClick={() => onEdit(event)}>EDIT EVENT</button>
-            <button className="button button-light" type="button" onClick={() => onInvite(event)}>INVITE PEOPLE</button>
+            {!event.cancelledAt && (
+  <button className="button button-quiet" type="button" onClick={() => onEdit(event)}>
+    EDIT EVENT
+  </button>
+)}
+            {!event.cancelledAt && (
+            <button
+              className="button button-quiet"
+             type="button"
+              disabled={busy || new Date(event.date).getTime() < Date.now()}
+              onClick={() => onCancel(event)}
+            >
+              CANCEL EVENT
+            </button>
+            )}
+            {!event.cancelledAt && (
+  <button className="button button-light" type="button" onClick={() => onInvite(event)}>
+    INVITE PEOPLE
+  </button>
+)}
           </>
         )}
       </div>
@@ -408,6 +433,35 @@ const [dateFilterError, setDateFilterError] = useState('');
       setBusyEvent('');
     }
   }
+
+async function handleCancel(event: EventItem) {
+  if (!window.confirm(`Are you sure you want to cancel "${event.title}"?`)) {
+    return;
+  }
+
+  setBusyEvent(event.id);
+  setError('');
+  setNotice('');
+
+  try {
+    await api(`/api/events/${event.id}/cancel`, {
+      method: 'POST'
+    });
+
+    setNotice(`Event "${event.title}" cancelled successfully.`);
+
+    const updatedEvents = await api<EventItem[]>('/api/events?scope=mine');
+    setEvents(updatedEvents);
+  } catch (requestError) {
+    setError(
+      requestError instanceof Error
+        ? requestError.message
+        : 'Could not cancel event.'
+    );
+  } finally {
+    setBusyEvent('');
+  }
+}
 
   async function toggleAttendance(event: EventItem) {
     if (expandedAttendanceEvent === event.id) {
@@ -714,6 +768,7 @@ const [dateFilterError, setDateFilterError] = useState('');
                     page={page}
                     onRsvp={(item, status) => void handleRsvp(item, status)}
                     onEdit={(item) => { setEditing(item); setPage('create'); }}
+                    onCancel={(item) => void handleCancel(item)}
                     onInvite={setInviting}
                     busy={busyEvent === event.id}
                     attendance={attendanceByEvent[event.id]}

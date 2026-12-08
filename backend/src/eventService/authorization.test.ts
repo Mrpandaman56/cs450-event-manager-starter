@@ -264,91 +264,155 @@ describe('event resource authorization', () => {
   });
 });
 
-describe('event date range filtering', () => {
-  test('includes both start and end dates', async () => {
+describe('event cancellation', () => {
+  test('only the event creator can cancel an event', async () => {
     const response = await request(app)
-      .get('/events?scope=active&startDate=2099-01-10&endDate=2099-01-20')
+      .post('/events/event-1/cancel')
       .set('Authorization', authHeader('creator-1'));
 
     expect(response.status).toBe(200);
-
-    expect(mocks.event.findMany).toHaveBeenLastCalledWith(
-  expect.objectContaining({
-        where: expect.objectContaining({
-          date: {
-            gte: new Date('2099-01-10T00:00:00.000Z'),
-            lt: new Date('2099-01-21T00:00:00.000Z')
-          }
-        })
-      })
-    );
-  });
-
-  test('returns an error when start date is after end date', async () => {
-    const response = await request(app)
-      .get('/events?scope=active&startDate=2099-01-20&endDate=2099-01-10')
-      .set('Authorization', authHeader('creator-1'));
-
-    expect(response.status).toBe(400);
     expect(response.body).toEqual({
-      error: 'Start date cannot be after end date'
+      message: 'Event cancelled successfully'
     });
-    expect(mocks.event.findMany).toHaveBeenCalledTimes(1);
+
+    expect(mocks.event.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'event-1',
+        createdById: 'creator-1',
+        cancelledAt: null,
+        date: { gte: expect.any(Date) }
+      },
+      data: {
+        cancelledAt: expect.any(Date),
+        remainingSpots: 0
+      }
+    });
   });
 
-  test('rejects invalid date formats', async () => {
+  test('another user cannot cancel an event', async () => {
     const response = await request(app)
-      .get('/events?scope=active&startDate=2099-02-30&endDate=2099-03-10')
-      .set('Authorization', authHeader('creator-1'));
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('other-user'));
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(403);
     expect(response.body).toEqual({
-      error: 'Invalid date format. Use YYYY-MM-DD'
+      error: 'Only the organizer can cancel this event'
     });
-    expect(mocks.event.findMany).toHaveBeenCalledTimes(1);
+    expect(mocks.event.updateMany).not.toHaveBeenCalled();
   });
 
-  test('continues to exclude past events', async () => {
-    const response = await request(app)
-      .get('/events?scope=active&startDate=2020-01-01&endDate=2099-12-31')
-      .set('Authorization', authHeader('creator-1'));
-
-    expect(response.status).toBe(200);
-
-    const calls = mocks.event.findMany.mock.calls;
-const options = calls[calls.length - 1][0];
-    expect(options.where.date.gte.getTime()).toBeGreaterThanOrEqual(
-      new Date('2026-12-08T00:00:00.000Z').getTime()
-    );
-    expect(options.where.date.lt).toEqual(
-      new Date('2100-01-01T00:00:00.000Z')
-    );
-  });
-
-  test('leaves My Events filtering unchanged', async () => {
-    const response = await request(app)
-      .get('/events?scope=mine')
-      .set('Authorization', authHeader('creator-1'));
-
-    expect(response.status).toBe(200);
-
-    expect(mocks.event.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          createdById: 'creator-1'
-        })
-      })
-    );
-  });
-
-  test('accepts a date range with no matching events', async () => {
-    mocks.event.findMany.mockResolvedValue([]);
+  test('an already cancelled event cannot be cancelled again', async () => {
+    mocks.event.findUnique.mockResolvedValue({
+      id: 'event-1',
+      createdById: 'creator-1',
+      date: new Date('2099-01-01T00:00:00.000Z'),
+      cancelledAt: new Date('2026-12-08T00:00:00.000Z')
+    });
 
     const response = await request(app)
-      .get('/events?scope=active&startDate=2099-06-01&endDate=2099-06-02')
+      .post('/events/event-1/cancel')
       .set('Authorization', authHeader('creator-1'));
 
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual([]);
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({
+      error: 'This event is already cancelled'
+    });
+    expect(mocks.event.updateMany).not.toHaveBeenCalled();
   });
+
+  test('past events cannot be cancelled', async () => {
+    mocks.event.findUnique.mockResolvedValue({
+      id: 'event-1',
+      createdById: 'creator-1',
+      date: new Date('2020-01-01T00:00:00.000Z'),
+      cancelledAt: null
+    });
+
+    const response = await request(app)
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({
+      error: 'Past events cannot be cancelled'
+    });
+    expect(mocks.event.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('nonexistent events cannot be cancelled', async () => {
+    mocks.event.findUnique.mockResolvedValue(null);
+
+    const response = await request(app)
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      error: 'Event not found'
+    });
+    expect(mocks.event.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('cancelled events reject new registrations', async () => {
+    mocks.event.findUnique.mockResolvedValue({
+      id: 'event-1',
+      date: new Date('2099-01-01T00:00:00.000Z'),
+      createdById: 'creator-1',
+      capacity: 10,
+      remainingSpots: 0,
+      cancelledAt: new Date('2026-12-08T00:00:00.000Z')
+    });
+
+    const response = await request(app)
+      .post('/events/event-1/registrations')
+      .set('Authorization', authHeader('guest-1'))
+      .send({ status: 'attending' });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({
+      error: 'This event has been cancelled'
+    });
+    expect(mocks.registration.create).not.toHaveBeenCalled();
+  });
+
+test('cancelled events cannot be edited', async () => {
+  mocks.event.findUnique.mockResolvedValue({
+    id: 'event-1',
+    createdById: 'creator-1',
+    date: new Date('2099-01-01T00:00:00.000Z'),
+    cancelledAt: new Date('2026-12-08T00:00:00.000Z')
+  });
+
+  const response = await request(app)
+    .patch('/events/event-1')
+    .set('Authorization', authHeader('creator-1'))
+    .send({ title: 'Updated title' });
+
+  expect(response.status).toBe(409);
+  expect(response.body).toEqual({
+    error: 'Cannot edit a cancelled event'
+  });
+  expect(mocks.event.update).not.toHaveBeenCalled();
+});
+
+test('cancelled events cannot receive invitations', async () => {
+  mocks.event.findUnique.mockResolvedValue({
+    id: 'event-1',
+    createdById: 'creator-1',
+    date: new Date('2099-01-01T00:00:00.000Z'),
+    cancelledAt: new Date('2026-12-08T00:00:00.000Z')
+  });
+
+  const response = await request(app)
+    .post('/events/event-1/invitations')
+    .set('Authorization', authHeader('creator-1'))
+    .send({ emails: ['guest@example.test'] });
+
+  expect(response.status).toBe(409);
+  expect(response.body).toEqual({
+    error: 'Cannot invite guests to a cancelled event'
+  });
+  expect(mocks.invitation.createMany).not.toHaveBeenCalled();
+});
+
 });

@@ -28,6 +28,7 @@ model Event {
   guidanceUrl    String?
   capacity       Int
   remainingSpots Int            @default(0)
+  cancelledAt    DateTime?
   priceCents     Int            @default(0)
   inviteOnly     Boolean        @default(false)
   createdAt      DateTime       @default(now())
