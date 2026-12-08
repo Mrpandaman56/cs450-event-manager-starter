@@ -263,3 +263,92 @@ describe('event resource authorization', () => {
     });
   });
 });
+
+describe('event date range filtering', () => {
+  test('includes both start and end dates', async () => {
+    const response = await request(app)
+      .get('/events?scope=active&startDate=2099-01-10&endDate=2099-01-20')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(200);
+
+    expect(mocks.event.findMany).toHaveBeenLastCalledWith(
+  expect.objectContaining({
+        where: expect.objectContaining({
+          date: {
+            gte: new Date('2099-01-10T00:00:00.000Z'),
+            lt: new Date('2099-01-21T00:00:00.000Z')
+          }
+        })
+      })
+    );
+  });
+
+  test('returns an error when start date is after end date', async () => {
+    const response = await request(app)
+      .get('/events?scope=active&startDate=2099-01-20&endDate=2099-01-10')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: 'Start date cannot be after end date'
+    });
+    expect(mocks.event.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects invalid date formats', async () => {
+    const response = await request(app)
+      .get('/events?scope=active&startDate=2099-02-30&endDate=2099-03-10')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: 'Invalid date format. Use YYYY-MM-DD'
+    });
+    expect(mocks.event.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  test('continues to exclude past events', async () => {
+    const response = await request(app)
+      .get('/events?scope=active&startDate=2020-01-01&endDate=2099-12-31')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(200);
+
+    const calls = mocks.event.findMany.mock.calls;
+const options = calls[calls.length - 1][0];
+    expect(options.where.date.gte.getTime()).toBeGreaterThanOrEqual(
+      new Date('2026-12-08T00:00:00.000Z').getTime()
+    );
+    expect(options.where.date.lt).toEqual(
+      new Date('2100-01-01T00:00:00.000Z')
+    );
+  });
+
+  test('leaves My Events filtering unchanged', async () => {
+    const response = await request(app)
+      .get('/events?scope=mine')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(200);
+
+    expect(mocks.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          createdById: 'creator-1'
+        })
+      })
+    );
+  });
+
+  test('accepts a date range with no matching events', async () => {
+    mocks.event.findMany.mockResolvedValue([]);
+
+    const response = await request(app)
+      .get('/events?scope=active&startDate=2099-06-01&endDate=2099-06-02')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([]);
+  });
+});
