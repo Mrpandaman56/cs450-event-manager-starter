@@ -25,10 +25,3 @@
 - Assistance: Repaired broken string literals, missing closing JSX tags, and TypeScript errors around line 493 in App.tsx. Added explicit cursor: 'not-allowed' styling to full event buttons on hover to prevent the browser's blue loading cursor.
 
 - Verification: Resolved all 13 issues in the VS Code Problems panel, verified error-free Vite compilation, and visually confirmed cursor behavior at http://localhost:5174.
-
-
-## Individual Assignment 2: GitHub Actions CI/CD Pipeline
-
-- **Prompt:** "Create a GitHub Actions CI pipeline in `.github/workflows/ci.yml` running linting and tests on PRs, plus documentation and AI log entries."
-- **Assistance:** Generated the parallel multi-job GitHub Actions workflow (`ci.yml`), authored the "CI/CD Setup" README troubleshooting guide, and formatted assignment submission artifacts.
-- **Verification:** Pushed branch `assignment-2/mrpandaman56`, opened PR to main, verified intentional failure handling on broken commit, and confirmed green passing status following fix.
