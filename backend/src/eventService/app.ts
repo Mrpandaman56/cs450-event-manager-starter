@@ -63,6 +63,9 @@ function eventResponse(
     priceCents,
     registeredCount: _count.registrations,
     remainingSpots: Number(fields.remainingSpots),
+    cancelledAt: fields.cancelledAt instanceof Date
+    ? fields.cancelledAt.toISOString()
+    : null,
     viewerRsvpStatus: registrations.find((registration) => registration.userId === userId)?.status === 'attending'
       ? 'attending'
       : registrations.some((registration) => registration.userId === userId)
@@ -84,6 +87,9 @@ async function respondToEvent(eventId: string, userId: string, status: 'attendin
     if (!event) {
       throw new ApiError(404, 'Event not found');
     }
+    if (event.cancelledAt) {
+      throw new ApiError(409, 'This event has been cancelled');
+    }
     if (status === 'attending' && event.date < today()) {
       throw new ApiError(409, 'Registration for this event is closed');
     }
@@ -99,9 +105,15 @@ async function respondToEvent(eventId: string, userId: string, status: 'attendin
 
     if (status === 'attending' && registration?.status !== 'attending') {
       const updated = await transaction.event.updateMany({
-        where: { id: eventId, remainingSpots: { gt: 0 } },
-        data: { remainingSpots: { decrement: 1 } }
-      });
+        where: {
+    id: eventId,
+    cancelledAt: null,
+    remainingSpots: { gt: 0 }
+     },
+    data: {
+      remainingSpots: { decrement: 1 }
+     }
+    });
       if (updated.count === 0) {
         throw new ApiError(409, 'This event is full');
       }
@@ -136,7 +148,7 @@ async function respondToEvent(eventId: string, userId: string, status: 'attendin
 
 async function restoreLegacyEventAvailability() {
   const legacyEvents = await prisma.event.findMany({
-    where: { remainingSpots: 0 },
+    where: { remainingSpots: 0, cancelledAt: null},
     select: {
       id: true,
       capacity: true,
@@ -148,7 +160,7 @@ async function restoreLegacyEventAvailability() {
     const remainingSpots = Math.max(0, event.capacity - event._count.registrations);
     if (remainingSpots > 0) {
       await prisma.event.updateMany({
-        where: { id: event.id, remainingSpots: 0 },
+        where: { id: event.id, remainingSpots: 0, cancelledAt: null},
         data: { remainingSpots }
       });
     }
@@ -291,6 +303,9 @@ app.patch('/events/:eventId', async (request, response) => {
       if (existing.createdById !== request.userId) {
         throw new ApiError(403, 'Only the event creator can edit this event');
       }
+      if (existing.cancelledAt) {
+  throw new ApiError(409, 'Cannot edit a cancelled event');
+}
 
       const registrationCount = await transaction.registration.count({ where: { eventId: existing.id, status: 'attending' } });
       if (input.capacity !== undefined && input.capacity < registrationCount) {
@@ -321,6 +336,55 @@ app.patch('/events/:eventId', async (request, response) => {
     response.json(eventResponse(result, request.userId!));
   } catch (error) {
     sendApiError(response, error, 'Could not update event');
+  }
+});
+
+app.post('/events/:eventId/cancel', async (request, response) => {
+  try {
+    const eventId = routeParam(request, 'eventId');
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId }
+    });
+
+    if (!event) {
+      throw new ApiError(404, 'Event not found');
+    }
+
+    if (event.createdById !== request.userId) {
+      throw new ApiError(403, 'Only the organizer can cancel this event');
+    }
+
+    if (event.cancelledAt) {
+      throw new ApiError(409, 'This event is already cancelled');
+    }
+
+    if (event.date < today()) {
+      throw new ApiError(409, 'Past events cannot be cancelled');
+    }
+
+    const updated = await prisma.event.updateMany({
+      where: {
+        id: eventId,
+        createdById: request.userId,
+        cancelledAt: null,
+        date: { gte: today() }
+      },
+      data: {
+        cancelledAt: new Date(),
+        remainingSpots: 0
+      }
+    });
+
+    if (updated.count === 0) {
+      throw new ApiError(409, 'Event could not be cancelled');
+    }
+
+    response.json({
+      message: 'Event cancelled successfully'
+    });
+  } catch (error) {
+    sendApiError(response, error, 'Could not cancel event');
   }
 });
 
@@ -432,6 +496,9 @@ app.post('/events/:eventId/invitations', validateBody(invitationSchema), async (
     if (event.createdById !== request.userId) {
       throw new ApiError(403, 'Only the event creator can invite guests');
     }
+    if (event.cancelledAt) {
+  throw new ApiError(409, 'Cannot invite guests to a cancelled event');
+}
 
     const users = await prisma.user.findMany({
       where: { email: { in: input.emails } },

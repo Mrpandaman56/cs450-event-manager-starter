@@ -263,3 +263,156 @@ describe('event resource authorization', () => {
     });
   });
 });
+
+describe('event cancellation', () => {
+  test('only the event creator can cancel an event', async () => {
+    const response = await request(app)
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      message: 'Event cancelled successfully'
+    });
+
+    expect(mocks.event.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'event-1',
+        createdById: 'creator-1',
+        cancelledAt: null,
+        date: { gte: expect.any(Date) }
+      },
+      data: {
+        cancelledAt: expect.any(Date),
+        remainingSpots: 0
+      }
+    });
+  });
+
+  test('another user cannot cancel an event', async () => {
+    const response = await request(app)
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('other-user'));
+
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({
+      error: 'Only the organizer can cancel this event'
+    });
+    expect(mocks.event.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('an already cancelled event cannot be cancelled again', async () => {
+    mocks.event.findUnique.mockResolvedValue({
+      id: 'event-1',
+      createdById: 'creator-1',
+      date: new Date('2099-01-01T00:00:00.000Z'),
+      cancelledAt: new Date('2026-12-08T00:00:00.000Z')
+    });
+
+    const response = await request(app)
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({
+      error: 'This event is already cancelled'
+    });
+    expect(mocks.event.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('past events cannot be cancelled', async () => {
+    mocks.event.findUnique.mockResolvedValue({
+      id: 'event-1',
+      createdById: 'creator-1',
+      date: new Date('2020-01-01T00:00:00.000Z'),
+      cancelledAt: null
+    });
+
+    const response = await request(app)
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({
+      error: 'Past events cannot be cancelled'
+    });
+    expect(mocks.event.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('nonexistent events cannot be cancelled', async () => {
+    mocks.event.findUnique.mockResolvedValue(null);
+
+    const response = await request(app)
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      error: 'Event not found'
+    });
+    expect(mocks.event.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('cancelled events reject new registrations', async () => {
+    mocks.event.findUnique.mockResolvedValue({
+      id: 'event-1',
+      date: new Date('2099-01-01T00:00:00.000Z'),
+      createdById: 'creator-1',
+      capacity: 10,
+      remainingSpots: 0,
+      cancelledAt: new Date('2026-12-08T00:00:00.000Z')
+    });
+
+    const response = await request(app)
+      .post('/events/event-1/registrations')
+      .set('Authorization', authHeader('guest-1'))
+      .send({ status: 'attending' });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({
+      error: 'This event has been cancelled'
+    });
+    expect(mocks.registration.create).not.toHaveBeenCalled();
+  });
+
+test('cancelled events cannot be edited', async () => {
+  mocks.event.findUnique.mockResolvedValue({
+    id: 'event-1',
+    createdById: 'creator-1',
+    date: new Date('2099-01-01T00:00:00.000Z'),
+    cancelledAt: new Date('2026-12-08T00:00:00.000Z')
+  });
+
+  const response = await request(app)
+    .patch('/events/event-1')
+    .set('Authorization', authHeader('creator-1'))
+    .send({ title: 'Updated title' });
+
+  expect(response.status).toBe(409);
+  expect(response.body).toEqual({
+    error: 'Cannot edit a cancelled event'
+  });
+  expect(mocks.event.update).not.toHaveBeenCalled();
+});
+
+test('cancelled events cannot receive invitations', async () => {
+  mocks.event.findUnique.mockResolvedValue({
+    id: 'event-1',
+    createdById: 'creator-1',
+    date: new Date('2099-01-01T00:00:00.000Z'),
+    cancelledAt: new Date('2026-12-08T00:00:00.000Z')
+  });
+
+  const response = await request(app)
+    .post('/events/event-1/invitations')
+    .set('Authorization', authHeader('creator-1'))
+    .send({ emails: ['guest@example.test'] });
+
+  expect(response.status).toBe(409);
+  expect(response.body).toEqual({
+    error: 'Cannot invite guests to a cancelled event'
+  });
+  expect(mocks.invitation.createMany).not.toHaveBeenCalled();
+});
+
+});
