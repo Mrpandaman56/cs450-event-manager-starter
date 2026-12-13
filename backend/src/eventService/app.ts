@@ -170,7 +170,6 @@ async function restoreLegacyEventAvailability() {
 app.get('/health', async (_request, response) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    await restoreLegacyEventAvailability();
     response.json({ status: 'ok', service: 'event-service', database: 'connected' });
   } catch (error) {
     console.error('Event database health check failed:', error);
@@ -308,6 +307,19 @@ app.post('/events', validateBody(eventSchema), async (request, response) => {
           }
         }
       });
+      const recipients = invitedUsers.filter((user) => user.id !== request.userId);
+      if (recipients.length) {
+        await transaction.notificationOutbox.createMany({
+          data: recipients.map((recipient) => ({
+            type: 'invitation',
+            payload: {
+              recipientId: recipient.id,
+              eventId: created.id,
+              eventTitle: created.title
+            }
+          }))
+        });
+      }
       return created;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
@@ -379,42 +391,51 @@ app.post('/events/:eventId/cancel', async (request, response) => {
   try {
     const eventId = routeParam(request, 'eventId');
 
-    const event = await prisma.event.findUnique({
-      where: { id: eventId }
-    });
+    await prisma.$transaction(async (transaction) => {
+      const event = await transaction.event.findUnique({ where: { id: eventId } });
+      if (!event) {
+        throw new ApiError(404, 'Event not found');
+      }
+      if (event.createdById !== request.userId) {
+        throw new ApiError(403, 'Only the organizer can cancel this event');
+      }
+      if (event.cancelledAt) {
+        throw new ApiError(409, 'This event is already cancelled');
+      }
 
-    if (!event) {
-      throw new ApiError(404, 'Event not found');
-    }
+      const updated = await transaction.event.updateMany({
+        where: { id: eventId, createdById: request.userId, cancelledAt: null },
+        data: { cancelledAt: new Date(), remainingSpots: 0 }
+      });
+      if (!updated.count) {
+        throw new ApiError(409, 'Event could not be cancelled');
+      }
 
-    if (event.createdById !== request.userId) {
-      throw new ApiError(403, 'Only the organizer can cancel this event');
-    }
+      const [registrations, invitations] = await Promise.all([
+        transaction.registration.findMany({
+          where: { eventId, status: 'attending' },
+          select: { userId: true }
+        }),
+        transaction.invitation.findMany({
+          where: { eventId, status: { in: ['pending', 'accepted'] } },
+          select: { recipientId: true }
+        })
+      ]);
+      const recipients = new Set([
+        ...registrations.map((registration) => registration.userId),
+        ...invitations.map((invitation) => invitation.recipientId)
+      ]);
+      recipients.delete(request.userId!);
 
-    if (event.cancelledAt) {
-      throw new ApiError(409, 'This event is already cancelled');
-    }
-
-    if (event.date < today()) {
-      throw new ApiError(409, 'Past events cannot be cancelled');
-    }
-
-    const updated = await prisma.event.updateMany({
-      where: {
-        id: eventId,
-        createdById: request.userId,
-        cancelledAt: null,
-        date: { gte: today() }
-      },
-      data: {
-        cancelledAt: new Date(),
-        remainingSpots: 0
+      if (recipients.size) {
+        await transaction.notificationOutbox.createMany({
+          data: [...recipients].map((recipientId) => ({
+            type: 'event_cancelled',
+            payload: { recipientId, eventId, eventTitle: event.title }
+          }))
+        });
       }
     });
-
-    if (updated.count === 0) {
-      throw new ApiError(409, 'Event could not be cancelled');
-    }
 
     response.json({
       message: 'Event cancelled successfully'
@@ -546,13 +567,29 @@ app.post('/events/:eventId/invitations', validateBody(invitationSchema), async (
       throw new ApiError(400, `No registered account found for: ${unknownEmails.join(', ')}`);
     }
 
-    const result = await prisma.invitation.createMany({
-      data: users
-        .filter((user) => user.id !== request.userId)
-        .map((user) => ({ eventId: event.id, senderId: request.userId!, recipientId: user.id })),
-      skipDuplicates: true
+    const sent = await prisma.$transaction(async (transaction) => {
+      const invitations = await transaction.invitation.createManyAndReturn({
+        data: users
+          .filter((user) => user.id !== request.userId)
+          .map((user) => ({ eventId: event.id, senderId: request.userId!, recipientId: user.id })),
+        skipDuplicates: true,
+        select: { recipientId: true }
+      });
+      if (invitations.length) {
+        await transaction.notificationOutbox.createMany({
+          data: invitations.map((invitation) => ({
+            type: 'invitation',
+            payload: {
+              recipientId: invitation.recipientId,
+              eventId: event.id,
+              eventTitle: event.title
+            }
+          }))
+        });
+      }
+      return invitations.length;
     });
-    response.status(201).json({ sent: result.count });
+    response.status(201).json({ sent });
   } catch (error) {
     sendApiError(response, error, 'Could not send event invitations');
   }

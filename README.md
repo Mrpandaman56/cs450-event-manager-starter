@@ -67,24 +67,32 @@ Copy-Item backend\.env.example backend\.env
 Set the root `.env` `JWT_SECRET` before using Compose. For direct local Node
 services, also set the same value in `backend/.env`. Generate a random secret
 with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`.
-Do not commit either `.env` file.
+Set `RABBITMQ_USER` and `RABBITMQ_PASSWORD` to the same values in both files;
+the example RabbitMQ credentials are for local development only. On AWS, use
+unique strong PostgreSQL and RabbitMQ credentials and a generated JWT secret.
+Do not commit either `.env` file or reuse the example credentials in a deployment.
 
 | Variable | Used by | Purpose |
 |---|---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | Compose | Credentials for the local PostgreSQL container |
 | `EVENT_MANAGER_DB_NAME` | Compose | Database created for this app; defaults to `event_manager_app` |
-| `JWT_SECRET` | User and event services | Shared HS256 signing/verification secret, at least 32 characters |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Compose and notification service | Broker credentials; set unique values outside local development |
+| `JWT_SECRET` | User, event, calendar, and notification services | Shared HS256 signing/verification secret, at least 32 characters |
 | `DATABASE_URL` | Local backend services | PostgreSQL connection; use host `localhost` and port `5433` |
-| `PORT`, `EVENT_SERVICE_PORT`, `USER_SERVICE_PORT` | Local backend services | Gateway, event, and user service listen ports (`4001`, `4002`, `4003`) |
-| `EVENT_SERVICE_URL`, `USER_SERVICE_URL` | Local gateway | Upstream services; defaults to `http://localhost:4002` and `http://localhost:4003` |
+| `PORT`, `EVENT_SERVICE_PORT`, `USER_SERVICE_PORT`, `CALENDAR_SERVICE_PORT`, `NOTIFICATION_SERVICE_PORT` | Local backend services | Gateway, event, user, notification, and calendar listen ports (`4001`–`4005`) |
+| `EVENT_SERVICE_URL`, `USER_SERVICE_URL`, `CALENDAR_SERVICE_URL`, `NOTIFICATION_SERVICE_URL` | Local gateway | Upstream services; defaults to localhost ports `4002`, `4003`, `4005`, and `4004` |
+| `RABBITMQ_HOST`, `RABBITMQ_PORT` | Local notification service | RabbitMQ host and AMQP port (`localhost:5672`) |
 | `FRONTEND_ORIGIN` | Local gateway | Allowed browser origin; defaults to `http://localhost:5174` |
-| `API_PROXY_TARGET` | Compose frontend | Vite proxy target; Compose sets it to `http://gateway:4001` |
+| `API_PROXY_TARGET` | Local Vite development | Optional frontend development proxy target; defaults to `http://localhost:4001` |
 
-Compose reads the database and JWT settings from the root `.env`; it builds
-container-only `DATABASE_URL` values using `db:5432` and sets service URLs
-using Compose DNS. For running services directly with Node, configure the
-backend equivalents in `backend/.env`; do not use `localhost:5433` from inside
-a container.
+Compose reads database, JWT, and RabbitMQ credentials from the root `.env`; it
+builds container-only `DATABASE_URL` values using `db:5432`, sets service URLs
+using Compose DNS, and keeps RabbitMQ on the private Compose network. The
+containerized frontend serves the Vite production build through Nginx and
+proxies `/api` requests to the gateway. For running services directly with
+Node, configure the backend equivalents in
+`backend/.env`; use `localhost:5433` for PostgreSQL and `localhost:5672` for
+RabbitMQ. Never use host ports from inside a container.
 
 ### Run the full stack with Docker Compose (recommended)
 
@@ -92,9 +100,10 @@ a container.
 docker compose up --build --wait
 ```
 
-Open http://localhost:5174. Compose starts PostgreSQL, applies the Prisma
-schema, and then starts the services and frontend. See [Run with Docker](#run-with-docker)
-below for health checks and shutdown instructions.
+Open http://localhost:5174. Compose starts PostgreSQL and RabbitMQ, applies the
+Prisma schema, and then starts the event, user, calendar, notification, gateway,
+and frontend services. See [Run with Docker](#run-with-docker) below for health
+checks and shutdown instructions.
 
 ### Optional: run the Node services directly
 
@@ -103,7 +112,7 @@ Install dependencies and start only the database:
 ```bash
 npm --prefix backend install
 npm --prefix frontend install
-docker compose up -d --wait db
+docker compose up -d --wait db rabbitmq
 npm --prefix backend run prisma:generate
 npm --prefix backend run db:push
 ```
@@ -111,8 +120,8 @@ npm --prefix backend run db:push
 In Windows PowerShell, use `npm.cmd` instead of `npm` if script execution
 policies block the `npm.ps1` shim.
 
-The database runs in Docker on port `5433`. Open four terminal windows from
-the project root and start each service:
+PostgreSQL and RabbitMQ run in Docker on ports `5433` and `5672`. Open six
+terminal windows from the project root and start each service:
 
 Terminal 1, the event service:
 
@@ -132,28 +141,49 @@ Terminal 3, the API gateway:
 npm --prefix backend run dev
 ```
 
-Terminal 4, the frontend:
+Terminal 4, the calendar service:
+
+```bash
+npm --prefix backend run dev:calendar
+```
+
+Terminal 5, the notification service:
+
+```bash
+npm --prefix backend run dev:notification
+```
+
+Terminal 6, the frontend:
 
 ```bash
 npm --prefix frontend run dev
 ```
 
 Open http://localhost:5174 in a browser. The API gateway is at
-http://localhost:4001, the event service at http://localhost:4002, and the user
-service at http://localhost:4003. The frontend proxies `/api` requests to the
-gateway.
+http://localhost:4001; the event, user, notification, and calendar services
+listen locally on ports `4002`, `4003`, `4004`, and `4005`. The frontend
+proxies `/api` requests to the gateway.
 
 ## Run with Docker
 
 1. Copy `.env.example` to `.env` as shown in the configuration section.
-2. Set `JWT_SECRET` in `.env` to a randomly generated value of at least 32
+2. Replace the local-only PostgreSQL and RabbitMQ credentials, then set
+   `JWT_SECRET` in `.env` to a randomly generated value of at least 32
    characters (for example, generate one with
    `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`).
-3. `docker compose up --build --wait`
-4. Access the UI: http://localhost:5174
-5. Verify the frontend and gateway: `curl.exe -f http://localhost:5174/api/health`
-6. Verify the service-to-database connections: `curl.exe -f http://localhost:4002/health` and `curl.exe -f http://localhost:4003/health`
-7. Shut down: `docker compose down`
+3. Validate the Compose configuration: `docker compose config --quiet`
+4. `docker compose up --build --wait`
+5. Access the UI: http://localhost:5174
+6. Verify the frontend and gateway: `curl.exe -f http://localhost:5174/api/health`
+7. Verify database and broker readiness: `curl.exe -f http://localhost:4002/health`, `curl.exe -f http://localhost:4003/health`, `curl.exe -f http://localhost:4004/health`, and `curl.exe -f http://localhost:4005/health`
+8. Run the tests and production frontend build in the application images:
+
+   ```bash
+   docker compose run --build --rm --no-deps event npm test
+   docker compose build web
+   ```
+
+9. Shut down: `docker compose down`
 
 Compose uses the Event Manager-specific `EVENT_MANAGER_DB_NAME` setting and
 defaults to `event_manager_app`, so unrelated `POSTGRES_DB` settings in a
@@ -161,29 +191,31 @@ local `.env` do not change the app's database name. If changing an existing
 installation's database name, note that PostgreSQL does not rename databases
 inside an already-initialized data volume.
 
-The gateway is published on port `4001`; the event and user services are
-published on ports `4002` and `4003`. PostgreSQL listens on container port
-`5432` and is published on host port `5433`. Use the Compose service name and
-container port for service-to-service connections, not `localhost` or the
-host-published port. `--wait` waits for PostgreSQL, both API services, the
-gateway, and frontend health checks; the API services also wait for schema
-setup, and the gateway waits until both API services are healthy.
+The gateway is published on port `4001`. Event, user, notification, and
+calendar services are bound to host loopback on ports `4002`–`4005`;
+PostgreSQL is bound to `127.0.0.1:5433`. None of these internal services or
+databases are directly exposed to external clients. RabbitMQ has no published
+host port and its durable queue data is stored in the `rabbitmq_data` volume.
+Containers communicate using Compose service names and container ports, not
+`localhost` or the host-published port. `--wait` waits for PostgreSQL and
+RabbitMQ health, schema setup, all API services, the gateway, and frontend.
 
 ### Diagnostics & Verification
 
 | Check | Expected result | Underlying concept |
 |---|---|---|
-| Startup order | The API services wait for the database health check and schema setup; the gateway and frontend wait for their upstream health checks. | A running process is not necessarily ready to serve requests. |
+| Startup order | The API services wait for database/schema readiness; the notification service also waits for RabbitMQ, and the gateway/frontend wait for upstream health checks. | A running process is not necessarily ready to serve requests. |
 | Database connection | Backend services connect to `db:5432`. | Compose service DNS and container ports are used between containers. |
+| Notification broker | `curl.exe -f http://localhost:4004/health` reports `"broker":"connected"`. | The service health check validates RabbitMQ and PostgreSQL before the gateway starts. |
 | Gateway health | `curl.exe -f http://localhost:4001/api/health` returns a successful health response. | Published host ports forward traffic to the container. |
-| Frontend proxy | `curl.exe -f http://localhost:5174/api/health` returns the gateway health response. | Vite forwards `/api` requests to the gateway service. |
-| Service/database health | `/health` on ports `4002` and `4003` reports `"database":"connected"`. | Each API service checks PostgreSQL using its Prisma client. |
+| Frontend proxy | `curl.exe -f http://localhost:5174/api/health` returns the gateway health response. | Production Nginx forwards `/api` requests to the gateway service. |
+| Service/database health | `/health` on ports `4002`, `4003`, `4004`, and `4005` reports `"database":"connected"`. | Health checks perform a read-only database probe; notification health also checks RabbitMQ. |
 | Persistence | The `postgres_data` volume remains after `docker compose down`. | Named volumes preserve database data beyond a container's lifetime. |
 
 If a check fails, inspect the relevant service with `docker compose ps` and
-`docker compose logs <service>`. For example, use `docker compose logs gateway`
-for gateway startup errors. `docker compose down -v` also removes the database
-volume and its data; only use it when you intend to reset the local database.
+`docker compose logs <service>`. For example, use `docker compose logs gateway notification rabbitmq` for
+startup errors. `docker compose down -v` also removes database and queued
+notification data; only use it when you intend to reset local state.
 
 ### Pull Request checklist
 
@@ -191,7 +223,7 @@ volume and its data; only use it when you intend to reset the local database.
 - [ ] Each student adds a code review comment answering their role's concept question.
 - [ ] Runbook verification results and any troubleshooting findings are recorded after testing.
 
-## Sprint 3 architecture and data contract
+## Sprint 4 architecture and data contract
 
 ```mermaid
 flowchart LR
@@ -199,8 +231,13 @@ flowchart LR
   Web -->|"proxy /api"| Gateway["Express API gateway"]
   Gateway -->|"auth requests"| User["User service<br/>register / login / me"]
   Gateway -->|"forwards bearer token; event service verifies it"| Events["Event service<br/>events / registrations / attendance"]
+  Gateway -->|"JWT-protected calendar feed and iCalendar export"| Calendar["Calendar service"]
+  Gateway -->|"JWT-protected notification inbox"| Notifications["Notification service"]
+  Notifications <-->|"publish/consume durable delivery queue"| MQ["RabbitMQ"]
   User -->|"Prisma"| DB[("PostgreSQL")]
-  Events -->|"Prisma"| DB
+  Events -->|"Prisma + transactional outbox"| DB
+  Calendar -->|"Prisma"| DB
+  Notifications -->|"Prisma inbox + outbox"| DB
   User -. "JWT response" .-> Gateway
   Gateway -. "returns token" .-> Browser
 ```
@@ -256,26 +293,38 @@ contains only `sub` (account ID), `iss` (`event-manager-user-service`), `aud`
 data. The browser stores it in session storage and sends
 `Authorization: Bearer <token>`; cookies and cookie-session authentication are
 retired. The gateway passes the header to the target service. The user service
-uses it for `/api/auth/me`, and the event service validates signature, expiry,
-issuer, and audience using the shared `JWT_SECRET`.
+uses it for `/api/auth/me`, and event, calendar, and notification services
+validate signature, expiry, issuer, and audience using the shared `JWT_SECRET`.
 
 | Route | Access and authorization |
 |---|---|
-| `GET /api/health`, `GET /health` on event/user services | Public process/database health checks |
+| `GET /api/health`, `GET /health` on event/user/calendar/notification services | Public health checks; service health includes database connectivity, and notification health also includes RabbitMQ |
 | `POST /api/auth/register`, `POST /api/auth/login` | Public; validated input |
 | `GET /api/auth/me` | Valid bearer JWT required |
 | `GET /api/events` | Valid bearer JWT required; list scope is limited by the caller's account and invite visibility |
 | `POST /api/events`, `PATCH /api/events/:eventId` | Valid JWT; creator identity comes from `sub`; only a creator may update their event |
+| `POST /api/events/:eventId/cancel` | Valid JWT; event creator only; past events may also be cancelled |
 | `POST` / `DELETE /api/events/:eventId/registrations` | Valid JWT; RSVP is for the authenticated account |
 | `GET /api/events/:eventId/attendance` | Valid JWT; event creator only |
 | `POST /api/events/:eventId/invitations` | Valid JWT; event creator only; recipients must be existing accounts |
 | `GET /api/invitations`, `POST /invitations/:invitationId/accept`, `POST /invitations/:invitationId/decline` | Valid JWT; invitation list/actions are scoped to the authenticated recipient |
+| `GET /api/calendar`, `GET /api/calendar/export.ics` | Valid JWT; includes events the caller hosts, attends, or is invited to |
+| `GET /api/notifications`, `PATCH /api/notifications/:notificationId/read` | Valid JWT; inbox and read actions are scoped to the authenticated recipient |
 
 Missing, malformed, invalid, or expired bearer tokens receive `401`.
 Authenticated callers without resource permission receive `403` (or `404` for
 recipient-scoped resources). A correctly signed token does not imply event
-ownership. Configure the same `JWT_SECRET` in both services, with at least 32
-characters; changing it invalidates existing tokens.
+ownership. Configure the same `JWT_SECRET` in all backend services with at
+least 32 characters; changing it invalidates existing tokens.
+
+Event invitations and cancellations are recorded in a PostgreSQL outbox in the
+same transaction as the event operation. The notification service publishes
+outbox records to a durable RabbitMQ queue and stores each delivery in the
+recipient's inbox; delivery is idempotent if the service retries. Calendar
+exports are all-day iCalendar files (`GET /api/calendar/export.ics`) and
+include only hosted, attending, or pending/accepted invitation events. Both
+services use the existing PostgreSQL database and verify the same bearer JWT
+as the event service.
 
 ## Sprint 3 vertical demo and Jira acceptance mapping
 

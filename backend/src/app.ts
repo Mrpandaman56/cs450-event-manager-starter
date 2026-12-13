@@ -5,6 +5,8 @@ export const app = express();
 
 const eventServiceUrl = process.env.EVENT_SERVICE_URL || 'http://localhost:4002';
 const userServiceUrl = process.env.USER_SERVICE_URL || 'http://localhost:4003';
+const calendarServiceUrl = process.env.CALENDAR_SERVICE_URL || 'http://localhost:4005';
+const notificationServiceUrl = process.env.NOTIFICATION_SERVICE_URL || 'http://localhost:4004';
 
 app.use(cors({
   origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5174',
@@ -54,3 +56,5 @@ app.get('/api/health', (_request, response) => {
 app.use('/api/auth', proxyTo(userServiceUrl));
 app.use('/api/events', proxyTo(eventServiceUrl));
 app.use('/api/invitations', proxyTo(eventServiceUrl));
+app.use('/api/calendar', proxyTo(calendarServiceUrl));
+app.use('/api/notifications', proxyTo(notificationServiceUrl));

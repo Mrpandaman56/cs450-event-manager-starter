@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${EVENT_MANAGER_DB_NAME:-event_manager_app}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -52,6 +52,20 @@ services:
       db-init:
         condition: service_completed_successfully
 
+  rabbitmq:
+    image: rabbitmq:3.13-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
   event:
     build: ./backend
     command: ["npm", "run", "start:event"]
@@ -60,7 +74,7 @@ services:
       EVENT_SERVICE_PORT: "4002"
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     ports:
-      - "4002:4002"
+      - "127.0.0.1:4002:4002"
     depends_on:
       db:
         condition: service_healthy
@@ -81,7 +95,7 @@ services:
       USER_SERVICE_PORT: "4003"
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     ports:
-      - "4003:4003"
+      - "127.0.0.1:4003:4003"
     depends_on:
       db:
         condition: service_healthy
@@ -94,6 +108,54 @@ services:
       retries: 5
       start_period: 10s
 
+  calendar:
+    build: ./backend
+    command: ["npm", "run", "start:calendar"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${EVENT_MANAGER_DB_NAME:-event_manager_app}?schema=public
+      CALENDAR_SERVICE_PORT: "4005"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+    ports:
+      - "127.0.0.1:4005:4005"
+    depends_on:
+      db:
+        condition: service_healthy
+      schema:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4005/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  notification:
+    build: ./backend
+    command: ["npm", "run", "start:notification"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${EVENT_MANAGER_DB_NAME:-event_manager_app}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      NOTIFICATION_SERVICE_PORT: "4004"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:4004:4004"
+    depends_on:
+      db:
+        condition: service_healthy
+      schema:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4004/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   gateway:
     build: ./backend
     command: ["npm", "run", "start"]
@@ -102,6 +164,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${EVENT_MANAGER_DB_NAME:-event_manager_app}?schema=public
       EVENT_SERVICE_URL: http://event:4002
       USER_SERVICE_URL: http://user:4003
+      CALENDAR_SERVICE_URL: http://calendar:4005
+      NOTIFICATION_SERVICE_URL: http://notification:4004
       FRONTEND_ORIGIN: https://cs450-event-manager-starter-b40p0w.amplify.app
     ports:
       - "4001:4001"
@@ -114,6 +178,10 @@ services:
         condition: service_healthy
       user:
         condition: service_healthy
+      calendar:
+        condition: service_healthy
+      notification:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
@@ -123,15 +191,13 @@ services:
 
   web:
     build: ./frontend
-    environment:
-      API_PROXY_TARGET: http://gateway:4001
     ports:
-      - "5174:5174"
+      - "5174:80"
     depends_on:
       gateway:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5174/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -139,3 +205,4 @@ services:
 
 volumes:
   postgres_data:
+  rabbitmq_data:
