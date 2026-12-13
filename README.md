@@ -161,11 +161,11 @@ local `.env` do not change the app's database name. If changing an existing
 installation's database name, note that PostgreSQL does not rename databases
 inside an already-initialized data volume.
 
-The gateway is published on port `4001`; the event and user services are
-published on ports `4002` and `4003`. PostgreSQL listens on container port
-`5432` and is published on host port `5433`. Use the Compose service name and
-container port for service-to-service connections, not `localhost` or the
-host-published port. `--wait` waits for PostgreSQL, both API services, the
+The gateway is published on port `4001`. The event and user services are bound
+to host loopback on ports `4002` and `4003`, and PostgreSQL is bound to
+`127.0.0.1:5433`; they are not directly exposed to external clients. Containers
+communicate using Compose service names and container ports, not `localhost` or
+the host-published port. `--wait` waits for PostgreSQL, both API services, the
 gateway, and frontend health checks; the API services also wait for schema
 setup, and the gateway waits until both API services are healthy.
 

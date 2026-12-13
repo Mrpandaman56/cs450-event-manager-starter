@@ -104,6 +104,18 @@ beforeEach(() => {
 });
 
 describe('event resource authorization', () => {
+  test('the health check reports database availability without changing event data', async () => {
+    const response = await request(app).get('/health');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      status: 'ok',
+      service: 'event-service',
+      database: 'connected'
+    });
+    expect(mocks.event.findMany).not.toHaveBeenCalled();
+  });
+
   test('only the creator can view event attendance', async () => {
     const eventWithAttendance = {
       id: 'event-1',

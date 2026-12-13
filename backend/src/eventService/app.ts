@@ -170,7 +170,6 @@ async function restoreLegacyEventAvailability() {
 app.get('/health', async (_request, response) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    await restoreLegacyEventAvailability();
     response.json({ status: 'ok', service: 'event-service', database: 'connected' });
   } catch (error) {
     console.error('Event database health check failed:', error);

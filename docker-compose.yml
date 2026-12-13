@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${EVENT_MANAGER_DB_NAME:-event_manager_app}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -60,7 +60,7 @@ services:
       EVENT_SERVICE_PORT: "4002"
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     ports:
-      - "4002:4002"
+      - "127.0.0.1:4002:4002"
     depends_on:
       db:
         condition: service_healthy
@@ -81,7 +81,7 @@ services:
       USER_SERVICE_PORT: "4003"
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     ports:
-      - "4003:4003"
+      - "127.0.0.1:4003:4003"
     depends_on:
       db:
         condition: service_healthy
