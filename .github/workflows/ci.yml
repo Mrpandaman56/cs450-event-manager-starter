@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend-ci:
-    name: Backend Lint & Test
+    name: Backend Build, Audit & Test
     runs-on: ubuntu-latest
 
     steps:
@@ -21,19 +21,34 @@ jobs:
           node-version: 20
 
       - name: Install Backend Dependencies
-        run: npm --prefix backend install
+        run: npm --prefix backend ci
 
       - name: Generate Prisma Client
         run: npm --prefix backend run prisma:generate --if-present
 
+      - name: Audit Backend Dependencies
+        run: npm --prefix backend audit
+
       - name: Run Backend Lint
         run: npm --prefix backend run lint --if-present
+
+      - name: Build Backend
+        run: npm --prefix backend run build
 
       - name: Run Backend Tests
         run: npm --prefix backend test --if-present
 
+      - name: Validate Docker Compose Configuration
+        run: docker compose config --quiet
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-postgres-password
+          JWT_SECRET: ci-jwt-secret-for-compose-validation-only-32-chars
+          RABBITMQ_USER: ci
+          RABBITMQ_PASSWORD: ci-rabbitmq-password
+
   frontend-ci:
-    name: Frontend Lint & Build
+    name: Frontend Audit & Build
     runs-on: ubuntu-latest
 
     steps:
@@ -46,7 +61,10 @@ jobs:
           node-version: 20
 
       - name: Install Frontend Dependencies
-        run: npm --prefix frontend install
+        run: npm --prefix frontend ci
+
+      - name: Audit Frontend Dependencies
+        run: npm --prefix frontend audit
 
       - name: Run Frontend Lint
         run: npm --prefix frontend run lint --if-present
