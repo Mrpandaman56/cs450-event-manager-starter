@@ -38,6 +38,27 @@ describe('API gateway', () => {
     expect(response.body).toEqual({ error: 'Sign in to continue' });
   });
 
+  test.each([
+    ['/api/calendar/export.ics', 'http://localhost:4005', '/calendar/export.ics'],
+    ['/api/notifications', 'http://localhost:4004', '/notifications']
+  ])('routes %s to its service and forwards the JWT', async (path, serviceUrl, servicePath) => {
+    const fetchMock = vi.fn(async () => new Response('ok', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await request(gatewayApp)
+      .get(path)
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      new URL(servicePath, serviceUrl),
+      expect.objectContaining({
+        method: 'GET',
+        headers: { Authorization: 'Bearer valid-token' }
+      })
+    );
+    expect(response.status).toBe(200);
+  });
+
   test('keeps public registration requests available without a token', async () => {
     const fetchMock = vi.fn(async () => new Response(
       JSON.stringify({ user: { id: 'user-1' }, token: 'signed-token' }),

@@ -17,6 +17,7 @@ model User {
   registrations     Registration[]
   sentInvitations   Invitation[] @relation("InvitationSender")
   receivedInvitations Invitation[] @relation("InvitationRecipient")
+  notifications     Notification[]
 }
 
 model Event {
@@ -37,6 +38,7 @@ model Event {
   attendees      RSVP[]
   registrations  Registration[]
   invitations    Invitation[]
+  notifications Notification[]
 
   @@index([date])
   @@index([createdById, date])
@@ -78,4 +80,30 @@ model Invitation {
 
   @@unique([eventId, recipientId])
   @@index([recipientId, status])
+}
+
+model Notification {
+  id            String   @id @default(cuid())
+  sourceEventId String   @unique
+  userId        String
+  eventId       String
+  type          String
+  title         String
+  message       String
+  createdAt     DateTime @default(now())
+  readAt        DateTime?
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model NotificationOutbox {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now())
+  publishedAt DateTime?
+
+  @@index([publishedAt, createdAt])
 }

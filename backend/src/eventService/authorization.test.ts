@@ -15,29 +15,35 @@ const mocks = vi.hoisted(() => {
     findUnique: vi.fn(),
     create: vi.fn(),
     count: vi.fn(),
+    findMany: vi.fn(),
     update: vi.fn(),
     updateMany: vi.fn()
   };
   const invitation = {
     findFirst: vi.fn(),
+    findMany: vi.fn(),
     createMany: vi.fn(),
+    createManyAndReturn: vi.fn(),
     update: vi.fn(),
     updateMany: vi.fn()
   };
+  const notificationOutbox = { createMany: vi.fn() };
   const transaction = {
     event,
     registration,
-    invitation
+    invitation,
+    notificationOutbox
   };
   const user = { findMany: vi.fn() };
   const prisma = {
     event,
     registration,
     invitation,
+    notificationOutbox,
     user,
     $transaction: vi.fn((callback: (tx: typeof transaction) => unknown) => callback(transaction))
   };
-  return { event, registration, invitation, transaction, user, prisma };
+  return { event, registration, invitation, notificationOutbox, transaction, user, prisma };
 });
 
 vi.mock('@prisma/client', () => ({
@@ -74,6 +80,7 @@ beforeEach(() => {
   mocks.event.findMany.mockResolvedValue([]);
   mocks.event.findUnique.mockResolvedValue({
     id: 'event-1',
+    title: 'Event',
     date: new Date('2099-01-01T00:00:00.000Z'),
     inviteOnly: false,
     createdById: 'creator-1',
@@ -94,13 +101,17 @@ beforeEach(() => {
   mocks.event.update.mockResolvedValue({ id: 'event-1' });
   mocks.registration.findUnique.mockResolvedValue(null);
   mocks.registration.count.mockResolvedValue(0);
+  mocks.registration.findMany.mockResolvedValue([]);
   mocks.registration.create.mockImplementation(async ({ data }: {
     data: { eventId: string; userId: string; status: string };
   }) => ({ id: 'registration-1', ...data }));
   mocks.invitation.findFirst.mockResolvedValue(null);
+  mocks.invitation.findMany.mockResolvedValue([]);
   mocks.invitation.createMany.mockResolvedValue({ count: 1 });
+  mocks.invitation.createManyAndReturn.mockResolvedValue([]);
   mocks.invitation.updateMany.mockResolvedValue({ count: 0 });
   mocks.invitation.update.mockResolvedValue({});
+  mocks.notificationOutbox.createMany.mockResolvedValue({ count: 1 });
 });
 
 describe('event resource authorization', () => {
@@ -210,6 +221,7 @@ describe('event resource authorization', () => {
 
   test('only the creator can manage invitations', async () => {
     mocks.user.findMany.mockResolvedValue([{ id: 'recipient-1', email: 'guest@example.test' }]);
+    mocks.invitation.createManyAndReturn.mockResolvedValue([{ recipientId: 'recipient-1' }]);
 
     const nonCreator = await request(app)
       .post('/events/event-1/invitations')
@@ -222,9 +234,20 @@ describe('event resource authorization', () => {
 
     expect(nonCreator.status).toBe(403);
     expect(creator.status).toBe(201);
-    expect(mocks.invitation.createMany).toHaveBeenCalledWith({
+    expect(mocks.invitation.createManyAndReturn).toHaveBeenCalledWith({
       data: [{ eventId: 'event-1', senderId: 'creator-1', recipientId: 'recipient-1' }],
-      skipDuplicates: true
+      skipDuplicates: true,
+      select: { recipientId: true }
+    });
+    expect(mocks.notificationOutbox.createMany).toHaveBeenCalledWith({
+      data: [{
+        type: 'invitation',
+        payload: {
+          recipientId: 'recipient-1',
+          eventId: 'event-1',
+          eventTitle: 'Event'
+        }
+      }]
     });
   });
 
@@ -298,6 +321,7 @@ describe('event cancellation', () => {
         remainingSpots: 0
       }
     });
+    expect(mocks.notificationOutbox.createMany).not.toHaveBeenCalled();
   });
 
   test('another user cannot cancel an event', async () => {
@@ -358,6 +382,41 @@ describe('event cancellation', () => {
         remainingSpots: 0
       }
     });
+    expect(mocks.notificationOutbox.createMany).not.toHaveBeenCalled();
+  });
+
+  test('event cancellation creates deduplicated notices for attendees and invitees', async () => {
+    mocks.registration.findMany.mockResolvedValue([
+      { userId: 'attendee-1' },
+      { userId: 'shared-recipient' }
+    ]);
+    mocks.invitation.findMany.mockResolvedValue([
+      { recipientId: 'shared-recipient' },
+      { recipientId: 'invitee-1' },
+      { recipientId: 'creator-1' }
+    ]);
+
+    const response = await request(app)
+      .post('/events/event-1/cancel')
+      .set('Authorization', authHeader('creator-1'));
+
+    expect(response.status).toBe(200);
+    expect(mocks.notificationOutbox.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          type: 'event_cancelled',
+          payload: { recipientId: 'attendee-1', eventId: 'event-1', eventTitle: 'Event' }
+        },
+        {
+          type: 'event_cancelled',
+          payload: { recipientId: 'shared-recipient', eventId: 'event-1', eventTitle: 'Event' }
+        },
+        {
+          type: 'event_cancelled',
+          payload: { recipientId: 'invitee-1', eventId: 'event-1', eventTitle: 'Event' }
+        }
+      ]
+    });
   });
 
   test('nonexistent events cannot be cancelled', async () => {
@@ -372,6 +431,7 @@ describe('event cancellation', () => {
       error: 'Event not found'
     });
     expect(mocks.event.updateMany).not.toHaveBeenCalled();
+    expect(mocks.notificationOutbox.createMany).not.toHaveBeenCalled();
   });
 
   test('cancelled events reject new registrations', async () => {
@@ -433,7 +493,8 @@ test('cancelled events cannot receive invitations', async () => {
   expect(response.body).toEqual({
     error: 'Cannot invite guests to a cancelled event'
   });
-  expect(mocks.invitation.createMany).not.toHaveBeenCalled();
+  expect(mocks.invitation.createManyAndReturn).not.toHaveBeenCalled();
+  expect(mocks.notificationOutbox.createMany).not.toHaveBeenCalled();
 });
 
 });
