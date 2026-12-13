@@ -279,8 +279,7 @@ describe('event cancellation', () => {
       where: {
         id: 'event-1',
         createdById: 'creator-1',
-        cancelledAt: null,
-        date: { gte: expect.any(Date) }
+        cancelledAt: null
       },
       data: {
         cancelledAt: expect.any(Date),
@@ -320,7 +319,7 @@ describe('event cancellation', () => {
     expect(mocks.event.updateMany).not.toHaveBeenCalled();
   });
 
-  test('past events cannot be cancelled', async () => {
+  test('the creator can cancel a past event', async () => {
     mocks.event.findUnique.mockResolvedValue({
       id: 'event-1',
       createdById: 'creator-1',
@@ -332,11 +331,21 @@ describe('event cancellation', () => {
       .post('/events/event-1/cancel')
       .set('Authorization', authHeader('creator-1'));
 
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(200);
     expect(response.body).toEqual({
-      error: 'Past events cannot be cancelled'
+      message: 'Event cancelled successfully'
     });
-    expect(mocks.event.updateMany).not.toHaveBeenCalled();
+    expect(mocks.event.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'event-1',
+        createdById: 'creator-1',
+        cancelledAt: null
+      },
+      data: {
+        cancelledAt: expect.any(Date),
+        remainingSpots: 0
+      }
+    });
   });
 
   test('nonexistent events cannot be cancelled', async () => {

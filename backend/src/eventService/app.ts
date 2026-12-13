@@ -395,16 +395,11 @@ app.post('/events/:eventId/cancel', async (request, response) => {
       throw new ApiError(409, 'This event is already cancelled');
     }
 
-    if (event.date < today()) {
-      throw new ApiError(409, 'Past events cannot be cancelled');
-    }
-
     const updated = await prisma.event.updateMany({
       where: {
         id: eventId,
         createdById: request.userId,
-        cancelledAt: null,
-        date: { gte: today() }
+        cancelledAt: null
       },
       data: {
         cancelledAt: new Date(),
