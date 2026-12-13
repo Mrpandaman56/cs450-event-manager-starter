@@ -33,7 +33,7 @@ export const eventUpdateSchema = z.object({
   capacity: eventFields.capacity.optional(),
   price: eventFields.price.optional(),
   description: eventFields.description.optional(),
-  inviteOnly: eventFields.inviteOnly.optional()
+  inviteOnly: z.boolean().optional()
 }).strict().refine((value) => Object.keys(value).length > 0, 'Provide at least one field to update');
 
 export const invitationSchema = z.object({
