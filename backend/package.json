@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "lint": "tsc --noEmit",
     "dev:event": "tsx watch src/eventService/index.ts",
     "dev:user": "tsx watch src/userService/index.ts",
     "build": "prisma generate && tsc",

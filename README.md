@@ -354,3 +354,33 @@ the invite-only workshop is also open to its invited guest.
 
 - curl -i http://13.184.194.188:4001/api/health
 - curl -s http://localhost:4002/health && echo "" && curl -s http://localhost:4003/health
+
+
+## CI/CD Setup
+
+For Individual Assignment 2, I updated the GitHub Actions workflow in `.github/workflows/ci.yml` to automatically check the backend and frontend code.
+
+The workflow runs when a pull request is made to `main` or `master`, or when changes are pushed to my `assignment-2/Georgehh03` branch.
+
+The pipeline:
+- Installs backend and frontend dependencies.
+- Generates the Prisma Client.
+- Runs TypeScript lint checks for the backend and frontend.
+- Runs the backend tests.
+- Builds the frontend application.
+
+### Failed and Successful CI Runs
+
+**Failed CI Run:** [https://github.com/Mrpandaman56/cs450-event-manager-starter/actions/runs/49996198299]
+
+I intentionally added a TypeScript error in `backend/src/eventService/index.ts`. GitHub Actions detected the error and failed the backend lint check.
+
+**Successful CI Run:** [https://github.com/Mrpandaman56/cs450-event-manager-starter/actions/runs/49996946348]
+
+I removed the intentional error and pushed the fix. GitHub Actions ran again, and both the backend and frontend jobs passed. All 43 backend tests passed.
+
+### How to Diagnose a Failed Run
+
+To check a failed CI run, open the repository's Actions tab and select the failed workflow. Click the job marked with a red X and open the failing step to read the error.
+
+After fixing the problem, run the checks locally and push the changes to trigger another GitHub Actions run.
