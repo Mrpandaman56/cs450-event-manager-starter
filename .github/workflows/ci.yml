@@ -27,7 +27,7 @@ jobs:
         run: npm --prefix backend run prisma:generate --if-present
 
       - name: Run Backend Lint
-  run: npm --prefix backend run lint
+        run: npm --prefix backend run lint
 
       - name: Run Backend Tests
         run: npm --prefix backend test --if-present
@@ -49,7 +49,7 @@ jobs:
         run: npm --prefix frontend install
 
       - name: Run Frontend Lint
-  run: npm --prefix frontend run lint
+        run: npm --prefix frontend run lint
 
       - name: Build Frontend
         run: npm --prefix frontend run build --if-present
