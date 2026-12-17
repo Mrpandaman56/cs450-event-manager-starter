@@ -41,3 +41,47 @@
 
 ## Regression, Health & Documentation (F26A-70, F26A-72, F26A-71)
 - Walked through regression test execution, release/environment health verification, and `README.md` updates documenting architecture, JWT transport, and route protection rules.
+
+
+## Individual Assignment 2 — GitHub Actions CI/CD Pipeline
+
+**AI Tool Used:** ChatGPT (OpenAI)
+
+### How I Used AI
+
+I used ChatGPT as a guide while working on my GitHub Actions CI/CD pipeline. I used it to understand the workflow setup, the commands I needed, and how to troubleshoot errors.
+
+I made the changes to the project files in VS Code and tested the workflow using GitHub Actions.
+
+### Problems I Encountered
+
+**1. Prisma Client Errors**
+
+When I ran the backend lint command, I got errors related to the Prisma Client. I used ChatGPT to understand the errors and regenerated the Prisma Client, which fixed the problem.
+
+**2. YAML Formatting Error**
+
+My first GitHub Actions run failed because of an indentation mistake in `ci.yml`. I checked the error message and corrected the indentation so the workflow could run.
+
+**3. Testing the CI Pipeline**
+
+To test the pipeline, I added an intentional TypeScript error to the backend. GitHub Actions detected the error and failed the lint check.
+
+After confirming the failure, I removed the error and ran the checks again.
+
+### Testing and Results
+
+I verified that:
+- The backend lint check passed.
+- All 43 backend tests passed.
+- The frontend lint check passed.
+- The frontend build completed successfully.
+- GitHub Actions recorded a failed run followed by a successful run.
+
+### What I Learned
+
+This assignment helped me understand how GitHub Actions checks code automatically when changes are pushed.
+
+I learned how to read workflow errors, fix formatting problems, and test whether a CI pipeline works correctly.
+
+ChatGPT was useful for explaining errors, suggesting commands, and providing examples, but I completed the edits, ran the tests, and checked the results myself.
